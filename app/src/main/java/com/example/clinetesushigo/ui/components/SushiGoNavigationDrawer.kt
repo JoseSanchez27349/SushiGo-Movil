@@ -1,15 +1,15 @@
 package com.example.clinetesushigo.ui.components
 
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.clinetesushigo.R
 
 private val Cream = Color(0xFFF8F5F0)
 private val WineRed = Color(0xFF9E3038)
@@ -50,9 +55,8 @@ fun SushiGoNavigationDrawer(
 
     val options = listOf(
         DrawerOption("Inicio", "home", Icons.Default.Home),
-        DrawerOption("Menú", "menu", Icons.Default.RestaurantMenu),
-        DrawerOption("Sucursales", "branches", Icons.Default.LocationOn),
         DrawerOption("Carrito", "cart", Icons.Default.ShoppingCart),
+        DrawerOption("Mis pedidos", "orders", Icons.Default.List),
         DrawerOption("Contacto", "contact", Icons.Default.Email),
         DrawerOption("Mi perfil", "profile", Icons.Default.Person)
     )
@@ -69,7 +73,6 @@ fun SushiGoNavigationDrawer(
                 ),
                 modifier = Modifier.width(300.dp)
             ) {
-
                 Spacer(modifier = Modifier.height(35.dp))
 
                 Column(
@@ -78,9 +81,10 @@ fun SushiGoNavigationDrawer(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "🍣",
-                        fontSize = 48.sp
+                    Image(
+                        painter = painterResource(id = R.drawable.sushigo_logo),
+                        contentDescription = "Logo de SushiGo",
+                        modifier = Modifier.size(110.dp)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -119,7 +123,6 @@ fun SushiGoNavigationDrawer(
                 )
 
                 options.forEach { option ->
-
                     NavigationDrawerItem(
                         label = {
                             Text(
@@ -174,7 +177,6 @@ fun SushiGoNavigationDrawer(
             }
         }
     ) {
-
         Scaffold(
             containerColor = Cream,
             topBar = {
@@ -207,7 +209,6 @@ fun SushiGoNavigationDrawer(
                 )
             }
         ) { innerPadding ->
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
