@@ -1,7 +1,9 @@
 package com.example.clinetesushigo.ui.screens.login
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -23,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.clinetesushigo.R
 
 private val Cream = Color(0xFFF8F5F0)
 private val WineRed = Color(0xFF9E3038)
@@ -37,24 +42,46 @@ fun LoginScreen(
     onForgotPassword: () -> Unit,
     viewModel: LoginViewModel = viewModel()
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(viewModel.obtenerEmailGuardado()) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var rememberUser by remember { mutableStateOf(viewModel.estaRecordadoActivo()) }
 
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    // Escuchar cambios de estado en la petición API
+    // AL ENTRAR AL LOGIN, ASEGURA QUE EL ESTADO ESTÉ LIMPIO Y CARGA EL CORREO SI ESTÁ RECORDADO
+    LaunchedEffect(Unit) {
+        viewModel.reiniciarEstado()
+        email = viewModel.obtenerEmailGuardado()
+        rememberUser = viewModel.estaRecordadoActivo()
+        password = ""
+    }
+
+    // ESCUCHAR CAMBIOS DE ESTADO DE LA API
     LaunchedEffect(uiState) {
         when (val state = uiState) {
             is LoginUiState.Success -> {
-                Toast.makeText(context, "¡Bienvenido ${state.nombreUsuario}!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    "¡Bienvenido ${state.nombreUsuario}!",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                viewModel.reiniciarEstado()
                 onLogin()
             }
+
             is LoginUiState.Error -> {
-                Toast.makeText(context, state.mensaje, Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    state.mensaje,
+                    Toast.LENGTH_LONG
+                ).show()
+
                 viewModel.limpiarEstadoError()
             }
+
             else -> {}
         }
     }
@@ -63,22 +90,23 @@ fun LoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Cream)
-            .padding(horizontal = 25.dp)
-            .padding(vertical = 20.dp),
+            .padding(horizontal = 25.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
 
-        // LOGOTIPO
+        // LOGOTIPO SUSHIGO
         Box(
             modifier = Modifier
                 .size(105.dp)
                 .background(Beige, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "🍣",
-                fontSize = 58.sp
+            Image(
+                painter = painterResource(id = R.drawable.sushigo_logo),
+                contentDescription = "Logo de SushiGo",
+                modifier = Modifier.size(95.dp),
+                contentScale = ContentScale.Fit
             )
         }
 
@@ -143,7 +171,10 @@ fun LoginScreen(
                 focusedBorderColor = WineRed,
                 unfocusedBorderColor = Beige,
                 focusedLabelColor = WineRed,
+                unfocusedLabelColor = SoftBrown,
                 cursorColor = WineRed,
+                focusedTextColor = DarkText,
+                unfocusedTextColor = DarkText,
                 focusedContainerColor = Color.White,
                 unfocusedContainerColor = Color.White
             )
@@ -165,7 +196,9 @@ fun LoginScreen(
             },
             trailingIcon = {
                 IconButton(
-                    onClick = { passwordVisible = !passwordVisible }
+                    onClick = {
+                        passwordVisible = !passwordVisible
+                    }
                 ) {
                     Icon(
                         imageVector = if (passwordVisible)
@@ -189,29 +222,65 @@ fun LoginScreen(
                 focusedBorderColor = WineRed,
                 unfocusedBorderColor = Beige,
                 focusedLabelColor = WineRed,
+                unfocusedLabelColor = SoftBrown,
                 cursorColor = WineRed,
+                focusedTextColor = DarkText,
+                unfocusedTextColor = DarkText,
                 focusedContainerColor = Color.White,
                 unfocusedContainerColor = Color.White
             )
         )
 
-        // RECUPERAR CONTRASEÑA
-        TextButton(
-            onClick = onForgotPassword,
-            modifier = Modifier.align(Alignment.End)
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // RECORDAR USUARIO Y RECUPERAR CONTRASEÑA
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "¿Olvidaste tu contraseña?",
-                color = WineRed,
-                fontSize = 13.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable(enabled = uiState !is LoginUiState.Loading) {
+                    rememberUser = !rememberUser
+                }
+            ) {
+                Checkbox(
+                    checked = rememberUser,
+                    onCheckedChange = { rememberUser = it },
+                    enabled = uiState !is LoginUiState.Loading,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = WineRed,
+                        uncheckedColor = SoftBrown,
+                        checkmarkColor = Color.White
+                    )
+                )
+                Text(
+                    text = "Recordar usuario",
+                    color = DarkText,
+                    fontSize = 13.sp
+                )
+            }
+
+            TextButton(
+                onClick = onForgotPassword,
+                contentPadding = PaddingValues(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = "¿Olvidaste tu contraseña?",
+                    color = WineRed,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(15.dp))
 
-        // BOTÓN INICIAR SESIÓN CON LOADING
+        // BOTÓN INICIAR SESIÓN
         Button(
-            onClick = { viewModel.login(email, password) },
+            onClick = {
+                viewModel.login(email, password, rememberUser)
+            },
             enabled = uiState !is LoginUiState.Loading,
             modifier = Modifier
                 .fillMaxWidth()
