@@ -40,4 +40,13 @@ interface CartApiService {
     suspend fun checkout(
         @Body request: CheckoutRequest
     ): Response<JsonElement>
+
+    @GET("api/v1/ordenes/mis-ordenes")
+    suspend fun obtenerMisOrdenes(): Response<JsonElement>
+
+    @PATCH("api/v1/ordenes/{id}/cancelar")
+    suspend fun cancelarOrden(
+        @Path("id") orderId: String,
+        @Body body: Map<String, String> = mapOf("motivo" to "Cancelado por el cliente desde la app")
+    ): Response<JsonElement>
 }

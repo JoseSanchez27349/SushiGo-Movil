@@ -1,11 +1,14 @@
 package com.example.clinetesushigo.data.repository
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.clinetesushigo.data.model.AddCartItemRequest
 import com.example.clinetesushigo.data.model.CartItem
+import com.example.clinetesushigo.data.model.PromocionApp
+import com.example.clinetesushigo.data.model.TokenManager
 import com.example.clinetesushigo.data.model.UpdateCartItemRequest
 import com.example.clinetesushigo.data.network.RetrofitClient
 import com.google.gson.JsonElement
@@ -14,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 object CartManager {
 
@@ -23,8 +27,145 @@ object CartManager {
     var isSyncing by mutableStateOf(false)
         private set
 
+    private var availablePromotions: List<PromocionApp> = emptyList()
+
+    val promocionesAplicadas = mutableStateListOf<PromocionApp>()
+
+    var promocionActiva by mutableStateOf<PromocionApp?>(null)
+        private set
+
+    var descuentoPromocion by mutableDoubleStateOf(0.0)
+        private set
+
     fun getTotal(): Int {
         return cartItems.sumOf { it.price * it.quantity }
+    }
+
+    fun getDiscountInt(): Int {
+        return descuentoPromocion.roundToInt().coerceAtLeast(0).coerceAtMost(getTotal())
+    }
+
+    fun getTotalWithDiscount(): Int {
+        return (getTotal() - getDiscountInt()).coerceAtLeast(0)
+    }
+
+    fun establecerPromocionValidada(promocion: PromocionApp?, descuento: Double) {
+        if (promocion == null || descuento <= 0.0) {
+            removerPromocion()
+            return
+        }
+        promocionesAplicadas.clear()
+        promocionesAplicadas.add(promocion)
+        promocionActiva = promocion
+        descuentoPromocion = descuento.coerceAtMost(getTotal().toDouble())
+    }
+
+    fun removerPromocion() {
+        promocionesAplicadas.clear()
+        promocionActiva = null
+        descuentoPromocion = 0.0
+    }
+
+    fun refreshPromotionsFromBackend(tokenManager: TokenManager?) {
+        val rawToken = tokenManager?.obtenerToken()?.trim().orEmpty()
+        if (rawToken.isBlank()) {
+            recalcularPromocionAutomatica()
+            return
+        }
+
+        val bearer = if (rawToken.startsWith("Bearer ", ignoreCase = true)) {
+            rawToken
+        } else {
+            "Bearer $rawToken"
+        }
+
+        scope.launch {
+            try {
+                val response = RetrofitClient.menuApiService.obtenerPromocionesApp(
+                    bearerToken = bearer
+                )
+                if (response.isSuccessful && response.body() != null) {
+                    availablePromotions = response.body()!!.promociones
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                recalcularPromocionAutomatica()
+            }
+        }
+    }
+
+    private fun calcularDescuentoDePromo(promo: PromocionApp): Double {
+        val coincidentes = cartItems.filter { it.productoId == promo.productoId }
+        if (coincidentes.isEmpty()) return 0.0
+
+        val subtotalProducto = coincidentes.sumOf { item ->
+            val precioUnitario = if (item.price > 0) item.price.toDouble() else promo.producto.precio
+            precioUnitario * item.quantity
+        }
+
+        val descuentoCalculado = if (promo.tipoDescuento.equals("porcentaje", ignoreCase = true)) {
+            (subtotalProducto * promo.valorDescuento) / 100.0
+        } else {
+            minOf(subtotalProducto, promo.valorDescuento)
+        }
+
+        return descuentoCalculado.coerceAtLeast(0.0).coerceAtMost(subtotalProducto)
+    }
+    fun recalcularPromocionAutomatica() {
+        if (cartItems.isEmpty()) {
+            removerPromocion()
+            return
+        }
+
+        val subtotalCarrito = getTotal().toDouble()
+
+        if (availablePromotions.isNotEmpty()) {
+            val productosPromocionados = mutableSetOf<String>()
+            val aplicadas = mutableListOf<PromocionApp>()
+            var descuentoTotal = 0.0
+
+            for (promo in availablePromotions) {
+                if (!productosPromocionados.add(promo.productoId)) continue
+                if (subtotalCarrito < promo.montoMinimo) continue
+
+                val descPromo = calcularDescuentoDePromo(promo)
+                if (descPromo > 0.0) {
+                    aplicadas.add(promo)
+                    descuentoTotal += descPromo
+                }
+            }
+
+            val descuentoFinal = ((descuentoTotal * 100.0).roundToInt() / 100.0)
+                .coerceAtMost(subtotalCarrito)
+
+            if (aplicadas.isNotEmpty() && descuentoFinal > 0.0) {
+                promocionesAplicadas.clear()
+                promocionesAplicadas.addAll(aplicadas)
+                promocionActiva = aplicadas.first()
+                descuentoPromocion = descuentoFinal
+            } else {
+                removerPromocion()
+            }
+            return
+        }
+
+        val actual = promocionActiva ?: return
+        if (subtotalCarrito < actual.montoMinimo) {
+            removerPromocion()
+            return
+        }
+
+        val descActual = calcularDescuentoDePromo(actual).coerceAtMost(subtotalCarrito)
+        if (descActual > 0.0) {
+            if (promocionesAplicadas.none { it.id == actual.id }) {
+                promocionesAplicadas.clear()
+                promocionesAplicadas.add(actual)
+            }
+            descuentoPromocion = descActual
+        } else {
+            removerPromocion()
+        }
     }
 
     suspend fun syncCart() {
@@ -38,6 +179,7 @@ object CartManager {
             e.printStackTrace()
         } finally {
             isSyncing = false
+            recalcularPromocionAutomatica()
         }
     }
 
@@ -74,6 +216,8 @@ object CartManager {
             )
         }
 
+        recalcularPromocionAutomatica()
+
         if (productoId.isNotBlank()) {
             scope.launch {
                 try {
@@ -83,6 +227,7 @@ object CartManager {
                     if (response.isSuccessful) {
                         val updated = applyCartJson(response.body())
                         if (!updated) syncCart()
+                        else recalcularPromocionAutomatica()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -97,6 +242,7 @@ object CartManager {
 
         val newQty = item.quantity + 1
         cartItems[index] = item.copy(quantity = newQty)
+        recalcularPromocionAutomatica()
 
         if (item.id.isNotBlank()) {
             scope.launch {
@@ -108,6 +254,7 @@ object CartManager {
                     if (response.isSuccessful) {
                         val updated = applyCartJson(response.body())
                         if (!updated) syncCart()
+                        else recalcularPromocionAutomatica()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -127,6 +274,7 @@ object CartManager {
 
         val newQty = item.quantity - 1
         cartItems[index] = item.copy(quantity = newQty)
+        recalcularPromocionAutomatica()
 
         if (item.id.isNotBlank()) {
             scope.launch {
@@ -138,6 +286,7 @@ object CartManager {
                     if (response.isSuccessful) {
                         val updated = applyCartJson(response.body())
                         if (!updated) syncCart()
+                        else recalcularPromocionAutomatica()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -148,6 +297,7 @@ object CartManager {
 
     fun removeProduct(item: CartItem) {
         cartItems.remove(item)
+        recalcularPromocionAutomatica()
 
         if (item.id.isNotBlank()) {
             scope.launch {
@@ -156,6 +306,7 @@ object CartManager {
                     if (response.isSuccessful) {
                         val updated = applyCartJson(response.body())
                         if (!updated) syncCart()
+                        else recalcularPromocionAutomatica()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -210,6 +361,7 @@ object CartManager {
 
         cartItems.clear()
         cartItems.addAll(parsed)
+        recalcularPromocionAutomatica()
         return true
     }
 }

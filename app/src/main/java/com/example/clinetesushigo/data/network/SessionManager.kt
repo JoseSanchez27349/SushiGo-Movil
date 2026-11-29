@@ -1,34 +1,30 @@
 package com.example.clinetesushigo.data.network
 
 import android.content.Context
+import com.example.clinetesushigo.data.model.TokenManager
 
 object SessionManager {
-    private const val PREFS_NAME = "sushigo_prefs"
-    private const val KEY_TOKEN = "jwt_token"
 
     var currentToken: String? = null
         private set
 
     fun saveToken(context: Context, token: String) {
         currentToken = token
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TOKEN, token)
-            .apply()
+        TokenManager(context).guardarToken(token)
     }
 
     fun getToken(context: Context): String? {
-        if (!currentToken.isNullOrBlank()) return currentToken
-        currentToken = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_TOKEN, null)
-        return currentToken
+        val token = TokenManager(context).obtenerToken()
+        currentToken = token
+        return token
+    }
+
+    fun isLoggedIn(context: Context): Boolean {
+        return TokenManager(context).haySesionActiva()
     }
 
     fun clearSession(context: Context) {
         currentToken = null
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_TOKEN)
-            .apply()
+        TokenManager(context).cerrarSesion()
     }
 }

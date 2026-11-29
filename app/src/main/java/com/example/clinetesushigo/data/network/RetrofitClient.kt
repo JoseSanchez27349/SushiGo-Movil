@@ -6,7 +6,7 @@ import com.example.clinetesushigo.data.api.AuthApiService
 import com.example.clinetesushigo.data.api.CartApiService
 import com.example.clinetesushigo.data.api.MenuApiService
 import com.example.clinetesushigo.data.api.OrderApiService
-import com.example.clinetesushigo.data.local.TokenManager
+import com.example.clinetesushigo.data.model.TokenManager
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -14,13 +14,18 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
-    const val BASE_URL = "http://192.168.100.28:3000/"
+    const val BASE_URL = "http://172.20.10.9:3000/"
 
+    @Volatile
     private var tokenManager: TokenManager? = null
 
     fun init(context: Context) {
         if (tokenManager == null) {
-            tokenManager = TokenManager(context.applicationContext)
+            synchronized(this) {
+                if (tokenManager == null) {
+                    tokenManager = TokenManager(context.applicationContext)
+                }
+            }
         }
     }
 
@@ -29,13 +34,24 @@ object RetrofitClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
-            val requestBuilder = chain.request().newBuilder()
+            val originalRequest = chain.request()
+            val requestBuilder = originalRequest.newBuilder()
             val token = tokenManager?.obtenerToken()
 
-            Log.d("API_AUTH", "URL: ${chain.request().url} | Token presente: ${!token.isNullOrBlank()}")
+            Log.d("API_AUTH", "URL: ${originalRequest.url} | Token presente: ${!token.isNullOrBlank()}")
 
-            if (!token.isNullOrBlank()) {
-                requestBuilder.addHeader("Authorization", "Bearer $token")
+            if (!token.isNullOrBlank() && originalRequest.header("Authorization").isNullOrBlank()) {
+                val cleanToken = token.trim()
+                val bearer = if (cleanToken.startsWith("Bearer ", ignoreCase = true)) {
+                    cleanToken
+                } else {
+                    "Bearer $cleanToken"
+                }
+                requestBuilder.addHeader("Authorization", bearer)
+            }
+
+            if (originalRequest.header("x-app-origen").isNullOrBlank()) {
+                requestBuilder.addHeader("x-app-origen", "movil")
             }
 
             chain.proceed(requestBuilder.build())
@@ -62,8 +78,8 @@ object RetrofitClient {
         retrofit.create(CartApiService::class.java)
     }
 
-    val orderApiService: com.example.clinetesushigo.data.api.OrderApiService by lazy {
-        retrofit.create(com.example.clinetesushigo.data.api.OrderApiService::class.java)
+    val orderApiService: OrderApiService by lazy {
+        retrofit.create(OrderApiService::class.java)
     }
 
     fun resolveImageUrl(path: String?): String? {

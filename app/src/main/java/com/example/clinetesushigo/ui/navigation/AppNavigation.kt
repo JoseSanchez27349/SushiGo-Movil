@@ -1,40 +1,62 @@
 package com.example.clinetesushigo.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 
 import com.example.clinetesushigo.data.model.Order
-import com.example.clinetesushigo.data.repository.OrderManager
+import com.example.clinetesushigo.data.model.TokenManager
 import com.example.clinetesushigo.data.repository.CartManager
+import com.example.clinetesushigo.data.repository.OrderManager
 
 import com.example.clinetesushigo.ui.components.SushiGoNavigationDrawer
 
 import com.example.clinetesushigo.ui.screens.MyOrdersScreen
-import com.example.clinetesushigo.ui.screens.splash.SplashScreen
-import com.example.clinetesushigo.ui.screens.login.LoginScreen
-import com.example.clinetesushigo.ui.screens.register.RegisterScreen
-import com.example.clinetesushigo.ui.screens.home.HomeScreen
 import com.example.clinetesushigo.ui.screens.cart.CartScreen
 import com.example.clinetesushigo.ui.screens.checkout.CheckoutScreen
 import com.example.clinetesushigo.ui.screens.confirmation.ConfirmationScreen
+import com.example.clinetesushigo.ui.screens.contact.ContactScreen
+import com.example.clinetesushigo.ui.screens.forgotpassword.ForgotPasswordScreen
+import com.example.clinetesushigo.ui.screens.home.HomeScreen
+import com.example.clinetesushigo.ui.screens.login.LoginScreen
+import com.example.clinetesushigo.ui.screens.productdetail.ProductDetailScreen
 import com.example.clinetesushigo.ui.screens.profile.ProfileScreen
 import com.example.clinetesushigo.ui.screens.promotions.PromotionsScreen
-import com.example.clinetesushigo.ui.screens.forgotpassword.ForgotPasswordScreen
-import com.example.clinetesushigo.ui.screens.contact.ContactScreen
-import com.example.clinetesushigo.ui.screens.productdetail.ProductDetailScreen
+import com.example.clinetesushigo.ui.screens.register.RegisterScreen
+import com.example.clinetesushigo.ui.screens.splash.SplashScreen
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-
 @Composable
-fun AppNavigation() {
-
+fun AppNavigation(
+    pendingScreen: String? = null,
+    onPendingScreenConsumed: () -> Unit = {}
+) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val tokenManager = remember { TokenManager(context) }
 
-    var currentScreen by remember { mutableStateOf("splash") }
+    LaunchedEffect(Unit) {
+        OrderManager.init(context)
+    }
+
+    var currentScreen by remember {
+        val hasSession = tokenManager.haySesionActiva()
+        mutableStateOf(
+            when {
+                hasSession && !pendingScreen.isNullOrBlank() -> pendingScreen
+                hasSession -> "home"
+                else -> "splash"
+            }
+        )
+    }
+
     var currentOrder by remember { mutableStateOf<Order?>(null) }
 
-    // INFORMACIÓN DEL PRODUCTO SELECCIONADO
     var selectedProductId by remember { mutableStateOf("") }
     var selectedProductName by remember { mutableStateOf("") }
     var selectedProductDescription by remember { mutableStateOf("") }
@@ -47,17 +69,38 @@ fun AppNavigation() {
     var selectedProductPreparation by remember { mutableStateOf("") }
     var selectedProductImage by remember { mutableStateOf("") }
 
+    LaunchedEffect(pendingScreen) {
+        if (!pendingScreen.isNullOrBlank()) {
+            if (tokenManager.haySesionActiva()) {
+                currentScreen = pendingScreen
+            }
+            onPendingScreenConsumed()
+        }
+    }
 
-    // BOTÓN ATRÁS DEL CELULAR
-    BackHandler(enabled = currentScreen != "splash") {
+    val isAuthenticated = currentScreen !in listOf("splash", "login", "register", "forgot")
 
+    LaunchedEffect(isAuthenticated) {
+        if (!isAuthenticated) return@LaunchedEffect
+        CartManager.syncCart()
+        CartManager.refreshPromotionsFromBackend(tokenManager)
+        OrderManager.fetchMyOrders(silent = true)
+        while (true) {
+            delay(5_000)
+            val hasActiveOrder = OrderManager.orders.any {
+                OrderManager.isActiveOrderStatus(it.rawStatus)
+            }
+            if (hasActiveOrder) {
+                OrderManager.fetchMyOrders(silent = true)
+            }
+        }
+    }
+
+    BackHandler(enabled = currentScreen != "splash" && currentScreen != "home") {
         currentScreen = when (currentScreen) {
-
             "login" -> "splash"
             "register" -> "login"
             "forgot" -> "login"
-
-            "home" -> "login"
 
             "productdetail" -> "home"
             "branches" -> "home"
@@ -68,37 +111,28 @@ fun AppNavigation() {
             "checkout" -> "cart"
 
             "confirmation" -> "home"
-
             "profile" -> "home"
-
-            // MIS PEDIDOS REGRESA A INICIO
             "orders" -> "home"
 
             else -> "home"
         }
     }
 
-
-    // CONTENIDO DE LAS PANTALLAS
     val screenContent: @Composable () -> Unit = {
-
         when (currentScreen) {
-
-            // BIENVENIDA
             "splash" -> SplashScreen(
                 onStart = {
-                    currentScreen = "login"
+                    currentScreen = if (tokenManager.haySesionActiva()) "home" else "login"
                 }
             )
 
-
-            // INICIO DE SESIÓN
             "login" -> LoginScreen(
                 onLogin = {
                     scope.launch {
                         CartManager.syncCart()
+                        CartManager.refreshPromotionsFromBackend(tokenManager)
+                        OrderManager.fetchMyOrders(silent = true)
                     }
-
                     currentScreen = "home"
                 },
                 onRegister = {
@@ -109,8 +143,6 @@ fun AppNavigation() {
                 }
             )
 
-
-            // REGISTRO
             "register" -> RegisterScreen(
                 onRegister = {
                     currentScreen = "login"
@@ -120,26 +152,21 @@ fun AppNavigation() {
                 }
             )
 
-
-            // INICIO
             "home" -> HomeScreen(
+                bearerToken = tokenManager.obtenerToken(),
                 onOpenCart = {
                     currentScreen = "cart"
                 },
-                onOpenMenu = {
-                    // Los productos se muestran directamente en Inicio.
-                },
+                onOpenMenu = {},
                 onOpenProfile = {
                     currentScreen = "profile"
                 },
                 onOpenPromotions = {
                     currentScreen = "promotions"
                 },
-                onOpenProduct = {
-                        id, name, description, price, emoji,
-                        category, protein, vegetarian,
-                        spicy, preparation, imageUrl ->
-
+                onOpenProduct = { id, name, description, price, emoji,
+                                  category, protein, vegetarian,
+                                  spicy, preparation, imageUrl ->
                     selectedProductId = id
                     selectedProductName = name
                     selectedProductDescription = description
@@ -151,13 +178,10 @@ fun AppNavigation() {
                     selectedProductSpicy = spicy
                     selectedProductPreparation = preparation
                     selectedProductImage = imageUrl
-
                     currentScreen = "productdetail"
                 }
             )
 
-
-            // DETALLES DEL PRODUCTO
             "productdetail" -> ProductDetailScreen(
                 name = selectedProductName,
                 description = selectedProductDescription,
@@ -169,13 +193,10 @@ fun AppNavigation() {
                 spicy = selectedProductSpicy,
                 preparation = selectedProductPreparation,
                 imageUrl = selectedProductImage,
-
                 onBack = {
                     currentScreen = "home"
                 },
-
                 onAddToCart = { quantity ->
-
                     CartManager.addProduct(
                         productoId = selectedProductId,
                         name = selectedProductName,
@@ -185,17 +206,12 @@ fun AppNavigation() {
                         imageUrl = selectedProductImage.ifBlank { null },
                         quantity = quantity
                     )
-
                     currentScreen = "cart"
                 }
             )
 
-
-            // CONTACTO
             "contact" -> ContactScreen()
 
-
-            // PROMOCIONES
             "promotions" -> PromotionsScreen(
                 onBack = {
                     currentScreen = "home"
@@ -205,8 +221,6 @@ fun AppNavigation() {
                 }
             )
 
-
-            // CARRITO
             "cart" -> CartScreen(
                 onBack = {
                     currentScreen = "home"
@@ -216,41 +230,28 @@ fun AppNavigation() {
                 }
             )
 
-
-            // CHECKOUT
             "checkout" -> CheckoutScreen(
                 onBack = {
                     currentScreen = "cart"
                 },
-                onConfirmOrder = { pickupTime, paymentMethod ->
-
-                    currentOrder = OrderManager.createOrder(
-                        pickupTime = pickupTime,
-                        paymentMethod = paymentMethod
-                    )
-
+                onConfirmOrder = { createdOrder ->
+                    currentOrder = createdOrder
                     currentScreen = "confirmation"
                 }
             )
 
-
-            // CONFIRMACIÓN
             "confirmation" -> currentOrder?.let { order ->
-
                 ConfirmationScreen(
                     order = order,
                     onGoHome = {
                         currentScreen = "home"
                     },
                     onTrackOrder = {
-                        // Abrir el apartado único de Mis pedidos
                         currentScreen = "orders"
                     }
                 )
             }
 
-
-            // PERFIL
             "profile" -> ProfileScreen(
                 onBack = {
                     currentScreen = "home"
@@ -259,14 +260,14 @@ fun AppNavigation() {
                     currentScreen = "orders"
                 },
                 onLogout = {
+                    tokenManager.cerrarSesion()
                     CartManager.cartItems.clear()
-                    OrderManager.orders.clear()
+                    CartManager.removerPromocion()
+                    OrderManager.clearSession()
                     currentScreen = "login"
                 }
             )
 
-
-            // MIS PEDIDOS: ACTIVOS E HISTORIAL
             "orders" -> MyOrdersScreen(
                 onBack = {
                     currentScreen = "home"
@@ -276,8 +277,6 @@ fun AppNavigation() {
                 }
             )
 
-
-            // RECUPERAR CONTRASEÑA
             "forgot" -> ForgotPasswordScreen(
                 onPasswordResetSuccess = {
                     currentScreen = "login"
@@ -289,8 +288,6 @@ fun AppNavigation() {
         }
     }
 
-
-    // PANTALLAS QUE TENDRÁN EL MENÚ LATERAL
     val drawerScreens = listOf(
         "home",
         "cart",
@@ -300,20 +297,18 @@ fun AppNavigation() {
         "orders"
     )
 
-
-    if (currentScreen in drawerScreens) {
-
-        SushiGoNavigationDrawer(
-            currentScreen = currentScreen,
-            onNavigate = { destination ->
-                currentScreen = destination
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (currentScreen in drawerScreens) {
+            SushiGoNavigationDrawer(
+                currentScreen = currentScreen,
+                onNavigate = { destination ->
+                    currentScreen = destination
+                }
+            ) {
+                screenContent()
             }
-        ) {
+        } else {
             screenContent()
         }
-
-    } else {
-
-        screenContent()
     }
 }

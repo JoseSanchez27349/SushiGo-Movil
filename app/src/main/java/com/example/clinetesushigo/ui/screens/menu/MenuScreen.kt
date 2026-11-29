@@ -46,7 +46,8 @@ data class MenuProduct(
     val vegetarian: Boolean = false,
     val spicy: Boolean = false,
     val preparation: String = "15 min",
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val isAvailable: Boolean = true
 )
 
 @Composable

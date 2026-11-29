@@ -3,6 +3,7 @@ package com.example.clinetesushigo.ui.screens.login
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,12 +42,21 @@ fun LoginScreen(
     onForgotPassword: () -> Unit,
     viewModel: LoginViewModel = viewModel()
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(viewModel.obtenerEmailGuardado()) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var rememberUser by remember { mutableStateOf(viewModel.estaRecordadoActivo()) }
 
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+
+    // AL ENTRAR AL LOGIN, ASEGURA QUE EL ESTADO ESTÉ LIMPIO Y CARGA EL CORREO SI ESTÁ RECORDADO
+    LaunchedEffect(Unit) {
+        viewModel.reiniciarEstado()
+        email = viewModel.obtenerEmailGuardado()
+        rememberUser = viewModel.estaRecordadoActivo()
+        password = ""
+    }
 
     // ESCUCHAR CAMBIOS DE ESTADO DE LA API
     LaunchedEffect(uiState) {
@@ -58,6 +68,7 @@ fun LoginScreen(
                     Toast.LENGTH_SHORT
                 ).show()
 
+                viewModel.reiniciarEstado()
                 onLogin()
             }
 
@@ -220,16 +231,47 @@ fun LoginScreen(
             )
         )
 
-        // RECUPERAR CONTRASEÑA
-        TextButton(
-            onClick = onForgotPassword,
-            modifier = Modifier.align(Alignment.End)
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // RECORDAR USUARIO Y RECUPERAR CONTRASEÑA
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "¿Olvidaste tu contraseña?",
-                color = WineRed,
-                fontSize = 13.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable(enabled = uiState !is LoginUiState.Loading) {
+                    rememberUser = !rememberUser
+                }
+            ) {
+                Checkbox(
+                    checked = rememberUser,
+                    onCheckedChange = { rememberUser = it },
+                    enabled = uiState !is LoginUiState.Loading,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = WineRed,
+                        uncheckedColor = SoftBrown,
+                        checkmarkColor = Color.White
+                    )
+                )
+                Text(
+                    text = "Recordar usuario",
+                    color = DarkText,
+                    fontSize = 13.sp
+                )
+            }
+
+            TextButton(
+                onClick = onForgotPassword,
+                contentPadding = PaddingValues(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = "¿Olvidaste tu contraseña?",
+                    color = WineRed,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(15.dp))
@@ -237,7 +279,7 @@ fun LoginScreen(
         // BOTÓN INICIAR SESIÓN
         Button(
             onClick = {
-                viewModel.login(email, password)
+                viewModel.login(email, password, rememberUser)
             },
             enabled = uiState !is LoginUiState.Loading,
             modifier = Modifier

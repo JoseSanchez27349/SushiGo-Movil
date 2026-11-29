@@ -7,6 +7,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Body
 
+
 data class CancelOrderRequest(
     val motivo: String
 )
@@ -21,4 +22,6 @@ interface OrderApiService {
         @Path("id") id: String,
         @Body request: CancelOrderRequest
     ): Response<JsonElement>
+
+    
 }

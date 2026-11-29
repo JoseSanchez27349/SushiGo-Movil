@@ -4,16 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.clinetesushigo.ui.screens.ActiveOrdersScreen
+import androidx.compose.ui.unit.sp
 import com.example.clinetesushigo.ui.screens.orders.OrdersScreen
 
 private val WineRed = Color(0xFF9E3038)
 private val Cream = Color(0xFFF8F5F0)
-private val SoftBrown = Color(0xFF81776D)
+private val DarkText = Color(0xFF252525)
 
 @Composable
 fun MyOrdersScreen(
@@ -26,19 +27,29 @@ fun MyOrdersScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Cream)
+            .statusBarsPadding()
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) {
+                Text(
+                    text = "‹",
+                    fontSize = 30.sp,
+                    color = DarkText
+                )
+            }
 
-        Text(
-            text = "Mis pedidos",
-            modifier = Modifier.padding(
-                start = 20.dp,
-                top = 20.dp,
-                bottom = 12.dp
-            ),
-            color = WineRed,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
+            Text(
+                text = "Mis pedidos",
+                color = WineRed,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
 
         TabRow(
             selectedTabIndex = selectedTab,
@@ -58,18 +69,18 @@ fun MyOrdersScreen(
             )
         }
 
-        when (selectedTab) {
-            0 -> ActiveOrdersScreen(
-                onBack = onBack,
-                onViewHistory = {
-                    selectedTab = 1
-                }
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            when (selectedTab) {
+                0 -> ActiveOrdersScreen(
+                    onBack = onBack,
+                    onViewHistory = { selectedTab = 1 }
+                )
 
-            1 -> OrdersScreen(
-                onBack = onBack,
-                onOpenCart = onOpenCart
-            )
+                1 -> OrdersScreen(
+                    onBack = onBack,
+                    onOpenCart = onOpenCart
+                )
+            }
         }
     }
 }
